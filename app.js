@@ -2192,7 +2192,7 @@ function tourPaint() {
   layer.dataset.st = st;
   layer.innerHTML = `${cfg.hint ? '' : `<div class="tour-dim" data-act="${cfg.tap ? 'tour-next' : 'tour-nudge'}" aria-hidden="true"></div>`}
     <div class="tour-tip tt" role="status">${target ? TOUR_ARROW : ''}<div class="tour-txt"><p>${cfg.text(first)}</p></div></div>
-    ${cfg.hint || cfg.noOpt ? '' : `<div class="tour-opt"><label class="tour-never"><input type="checkbox" id="tour-never" ${tourOff() ? 'checked' : ''}><span class="tour-box" aria-hidden="true"></span>다음부터 보지 않기</label></div>`}`;
+    ${cfg.hint || cfg.noOpt ? '' : `<button type="button" class="tour-skip" data-act="tour-skip">튜토리얼 건너뛰기</button><div class="tour-opt"><label class="tour-never"><input type="checkbox" id="tour-never" ${tourOff() ? 'checked' : ''}><span class="tour-box" aria-hidden="true"></span>다음부터 보지 않기</label></div>`}`;
   root.appendChild(layer);
   if (first) layer.querySelectorAll('.tour-tip [data-count]').forEach((el) => setTimeout(() => runCounters({ querySelectorAll: () => [el] }), Number(el.dataset.delay) || 0)); // 줄이 나타날 때 숫자가 올라가요
   tourPlace(cfg, target, layer, first);
@@ -5867,6 +5867,20 @@ const actions = {
     if (st === 'c-rank') { tourGo('c7'); tourPaint(); return; }
     const next = { '2-1': '2-2', '5-1': '5-2', '5-2': '6', 'c2-1': 'c2-2', 'c2-2': 'c2-3', 'c2-3': 'c2-4', c3: 'c4', 'c5-1': 'c5-2', 'c5-2': 'c5-3' }[st];
     if (next) { tourGo(next); tourPaint(); }
+  },
+  'tour-skip': () => { // 튜토리얼 건너뛰기: 지금 진행 중인 안내를 모두 끝내요 (다음에 앱을 열면 다시 볼 수 있어요 · 아예 끄려면 '다음부터 보지 않기')
+    clearInterval(tourSimStart.t); clearInterval(tourPaint.watch);
+    tourGo('done');
+    const key = userKey(state.user);
+    const seen = tourMap('sessionStorage', TOUR_SIDE)[key] || {};
+    tourPut('sessionStorage', TOUR_SIDE, { ...seen, kg: 1, camp: 1, rank: 1, shop: 1 }); // 랭킹 · 상점 안내도 이번에는 띄우지 않아요
+    state.sideTour = null; state.tourActive = false; state.tourFinding = false;
+    state.campTrip = null; state.tourCampG = null; state.campResult = null;
+    document.querySelector('.tf-wrap')?.remove();
+    document.querySelector('#app > .tour-layer')?.remove();
+    tourCampCleanup(); // 튜토리얼에서 올린 캠페인이 있으면 정리
+    if (['nav', 'home', 'result', 'campaign-new', 'done', 'campdone'].includes(state.screen)) { state.from = null; state.to = null; state.raw = null; state.chosenId = null; go('main'); } else render();
+    toast('튜토리얼을 건너뛰었어요. 이제 자유롭게 둘러보세요');
   },
   'tour-nudge': () => { // 어두운 곳을 누르면 눌러야 할 곳이 살짝 흔들려요
     const b = document.querySelector('#app .tour-hl'); if (!b) return;

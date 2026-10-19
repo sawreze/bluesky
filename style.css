@@ -2681,3 +2681,8 @@ body.kb-open .content { padding-bottom: max(60vh, 340px); }
 html.in-phone { --sat: 50px; --sab: 20px; }
 html.in-phone, html.in-phone body { scrollbar-width: none; }
 html.in-phone ::-webkit-scrollbar { display: none; }
+
+/* 튜토리얼 건너뛰기: 글씨만, 화면 왼쪽 위 (다음부터 보지 않기와 겹치지 않게) */
+.tour-skip { position: fixed; z-index: 54; top: calc(6px + var(--sat)); left: max(10px, calc((100vw - 480px) / 2 + 10px)); min-height: 34px; margin-top: 3px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(241, 248, 254, .92); color: #1B2D52; font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 0 4px #fff, 0 0 8px #fff, 0 0 12px rgba(255, 255, 255, .9); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.tour-skip:active { opacity: .6; }
+.tour-layer.tour-in .tour-skip { animation: tourFade .45s ease .25s both; }
