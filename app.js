@@ -1825,7 +1825,9 @@ function tourPut(where, key, v) {
     window[where].setItem(key, JSON.stringify(m));
   } catch (e) { /* 무시 */ }
 }
-const tourOff = () => tourMap('localStorage', TOUR_KEY)[userKey(state.user)] === 'off';
+// 튜토리얼은 시연 화면(demo.html 휴대폰 틀 안)에서만 보여요. 링크로 바로 들어오면 튜토리얼 없이 시작해요.
+const TOUR_DEMO = document.documentElement.classList.contains('in-phone');
+const tourOff = () => !TOUR_DEMO || tourMap('localStorage', TOUR_KEY)[userKey(state.user)] === 'off';
 const tourGo = (n) => tourPut('sessionStorage', TOUR_NOW, n);
 // 랭킹 · 포인트 상점 튜토리얼: 그 화면을 이번에(앱을 열 때마다) 처음 누르면 시작해요
 const TOUR_SIDE = 'pureun-tour-side'; // { 계정: { rank: 1, shop: 1 } }
