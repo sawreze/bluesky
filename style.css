@@ -2686,3 +2686,70 @@ html.in-phone ::-webkit-scrollbar { display: none; }
 .tour-skip { position: fixed; z-index: 54; top: calc(6px + var(--sat)); left: max(10px, calc((100vw - 480px) / 2 + 10px)); min-height: 34px; margin-top: 3px; padding: 0 12px; border: 0; border-radius: 999px; background: rgba(241, 248, 254, .92); color: #1B2D52; font: inherit; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-shadow: 0 0 4px #fff, 0 0 8px #fff, 0 0 12px rgba(255, 255, 255, .9); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tour-skip:active { opacity: .6; }
 .tour-layer.tour-in .tour-skip { animation: tourFade .45s ease .25s both; }
+
+/* ── 말로 길 찾기 (경로 화면 맨 위): 입력칸 · 예시 · 알아들은 조건 ── */
+.wish { display: grid; gap: 12px; padding: 16px 16px 0; scroll-margin-top: calc(98px + var(--sat)); }
+.wish > * { min-width: 0; }
+.wish + .rsheet { padding-top: 4px; }
+.wish-bar { display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 6px 6px 6px 16px; border-radius: 22px; background: var(--card);
+  box-shadow: 0 0 0 1px var(--line), 0 12px 28px rgba(31, 61, 110, .1); transition: box-shadow .2s; }
+.wish-bar:focus-within { box-shadow: 0 0 0 2px var(--sky), 0 12px 28px rgba(31, 94, 255, .18); }
+.wish-ic { flex: none; width: 22px; height: 22px; color: var(--sky); }
+.wish-ic svg, .wish-go svg { width: 100%; height: 100%; display: block; }
+.wish-bar input { flex: 1; min-width: 0; height: 48px; border: 0; background: transparent; font-size: 16.5px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); }
+.wish-bar input:focus { outline: none; }
+.wish-bar input::placeholder { color: var(--muted); font-weight: 500; opacity: 1; }
+.wish-x { flex: none; width: 44px; height: 44px; margin-right: -4px; border: 0; background: transparent; color: var(--muted); font-size: 15px; }
+.wish-go { flex: none; width: 48px; height: 48px; padding: 13px; border: 0; border-radius: 17px; background: var(--sky); color: #fff; transition: transform .15s; }
+.wish-go:active { transform: scale(.93); }
+.wish-row { display: flex; gap: 8px; margin: 0 -16px; padding: 0 16px 2px; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.wish-row::-webkit-scrollbar { display: none; }
+.wish-row button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--line);
+  color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; transition: transform .15s; }
+.wish-row button:active { transform: scale(.96); }
+.wish-row.got { flex-wrap: wrap; }
+.wish-row.got li { padding: 7px 13px; border-radius: 999px; background: var(--sky-soft); color: var(--sky-strong); font-size: 14px; font-weight: 700; }
+.wish [role=status]:not(:has(p)) { display: none; }
+.wish-note { margin: 0 2px 4px; font-size: 13.5px; line-height: 1.5; color: var(--muted); }
+/* 추천 결과 */
+.wish-sum { padding: 4px 2px 2px; }
+.wish-sum h2 { margin: 0; font: 800 22px/1.3 var(--font-display); letter-spacing: -.03em; text-wrap: balance; }
+.wish-sum p { margin: 5px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.wish-why { padding: 0 18px; border-radius: 22px; background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+.wish-why summary { min-height: 54px; display: flex; align-items: center; font-size: 15px; font-weight: 700; cursor: pointer; }
+.wish-why summary::after { content: ''; width: 8px; height: 8px; margin-left: auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s; }
+.wish-why[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.wish-why ul { list-style: none; margin: 0; padding: 0 0 8px; }
+.wish-why li { display: grid; gap: 2px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.wish-why li span { font-size: 13px; color: var(--muted); }
+
+/* ── 경로 카드 다듬기: 시간을 가장 크게 → 환승 · 걷기 · 요금 한 줄 → 아낀 탄소 ── */
+.result-bar + .content .rsheet { background: transparent; }
+.rcard { background: var(--card); padding: 18px; gap: 12px; border-color: transparent; transition: transform .15s, box-shadow .2s; }
+.rcard:not(.sel) { padding: 16px 18px; gap: 10px; }
+.rcard:not(.sel):active { transform: scale(.985); }
+.rcard.sel { box-shadow: 0 0 0 1px var(--sky), 0 16px 36px rgba(31, 94, 255, .14); }
+.rc-top:not(:has(*)) { display: none; }
+.rc-min { font-size: 31px; }
+.rcard:not(.sel) .rc-min { font-size: 25px; }
+.rc-badge { padding: 4px 10px; border-radius: 999px; background: var(--sky); color: #fff; font-size: 12px; line-height: 1.3; }
+.rcard:not(.sel) .rc-badge { background: var(--sky-soft); color: var(--sky-strong); }
+.rc-est { padding: 4px 10px; line-height: 1.3; }
+.rc-facts { display: flex; flex-wrap: wrap; margin: -4px 0 0; padding: 0; list-style: none; font-size: 15px; font-weight: 600; }
+.rc-facts li:not(:last-child)::after { content: '·'; margin: 0 7px; color: var(--muted); }
+.rcard .eco { border: 0; border-radius: 18px; }
+.rcard.sel.has-art .rc-facts { padding-right: 92px; }
+
+/* ── 위쪽 막대: 하늘 배경과 이어지게 (띠처럼 보이던 경계 없애기) ── */
+:root[data-theme='light'] .appbar { background: rgba(217, 232, 246, .8); }
+.appbar { border-bottom-color: transparent; }
+
+/* ── 검색 화면: 현재 위치 · 최근 장소 · 결과를 카드로 ── */
+.mine { min-height: 64px; gap: 12px; padding: 0 16px; border: 0; border-radius: 22px; background: var(--card); box-shadow: var(--shadow); color: var(--ink); font-size: 16px; font-weight: 700; }
+.mine:active { transform: scale(.985); }
+.mine-ic { width: 38px; height: 38px; padding: 8px; border-radius: 50%; background: var(--sky-soft); color: var(--sky); }
+.mine-ic svg { width: 100%; height: 100%; display: block; }
+#search-out { display: grid; gap: 10px; }
+#search-out .results:not(:empty) { padding: 4px 16px; border-radius: 22px; background: var(--card); box-shadow: var(--shadow); }
+.search-bar .input { min-height: 56px; border-radius: 18px; }
+@media (prefers-reduced-motion: reduce) { .rcard, .wish-go, .wish-row button { transition: none; } }

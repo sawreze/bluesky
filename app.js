@@ -1117,6 +1117,7 @@ const state = {
   prefs: { sort: 'fast', maxWalkM: Infinity, canBike: true, hasCar: true }, // 거르기 없이 정렬만 바꿔요
   chosenId: null,
   openDetail: null, // 상세보기를 펼친 경로
+  wish: null, // 말로 길 찾기: { text, conditions, unexplained, confident, on } (on: 알아들은 조건이 하나라도 있음)
   cmpOpen: false, // "자동차보다 얼마나 아낄까요?" 목록을 펼쳤는지 (탭을 바꿔도 그대로)
 
   search: { which: 'from', query: '', results: [], message: '', busy: false },
@@ -1146,9 +1147,29 @@ function currentSource() {
 function currentPlan() {
   const source = currentSource();
   const ranked = source ? rankRoutes(source, state.prefs) : null;
-  const options = !ranked ? [] : state.campTrip ? campOptions(ranked, state.campTrip.mode) : ranked.byTier[state.level];
+  const wish = ranked && !state.campTrip && state.wish && state.wish.on ? wishPlan(ranked, state.wish.conditions) : null;
+  const options = !ranked ? [] : state.campTrip ? campOptions(ranked, state.campTrip.mode) : wish ? wish.options : ranked.byTier[state.level];
   const chosen = options.find((r) => r.id === state.chosenId) || options[0] || null;
-  return { source, ranked, options, chosen };
+  return { source, ranked, options, chosen, wish };
+}
+
+// ── 말로 길 찾기: 적은 문장에 맞는 길을 절약 강도와 상관없이 골라요 (계산은 wish.js) ──
+const WISH_WALK_KM = 6; // 이보다 먼 길을 걸어서 가라고 추천하지 않아요 (실험 때와 같은 기준)
+function wishPlan(ranked, cond) {
+  const wants = (m) => cond.preferred_modes.includes(m);
+  const pool = ranked.all.filter((r, i, all) => !r.blocked && r.tier
+    && (r.kind !== 'car' || wants('car')) // 차가 있는지 모르니 차로 가고 싶다고 했을 때만
+    && (r.kind !== 'walk' || r.km <= WISH_WALK_KM || wants('walk'))
+    && all.findIndex((x) => x.name === r.name && x.minutes === r.minutes && x.walkM === r.walkM) === i);
+  const routes = pool.map((r) => ({
+    route_id: r.id, minutes: r.minutes, emission_g: r.emission, walk_m: r.walkM, transfers: r.transfers,
+    fare_won: ['walk', 'bike'].includes(r.kind) ? 0 : r.kind === 'transit' && r.fare > 0 ? r.fare : null, // 추정 경로 요금 · 주차비는 몰라요
+    modes: [...new Set(r.segments.map((sg) => sg.mode))].filter((m) => m !== 'walk' || r.kind === 'walk').map((m) => (m === 'bike' ? 'bicycle' : m)),
+  }));
+  const rec = window.PureunWish.recommend(routes, cond);
+  const options = rec.picks.map((p, i) => ({ ...pool.find((r) => r.id === p.route_id), badges: i ? [] : ['추천'] }));
+  const lack = cond.preferred_modes.filter((m) => !routes.some((r) => r.modes.includes(m))); // 가고 싶다고 했는데 없는 수단
+  return { ...rec, options, lack, left: pool.filter((r) => rec.checks[r.id].status !== 'ok') };
 }
 
 // 출발·도착이 정해지면 실제 길찾기 실행
@@ -4773,7 +4794,7 @@ function searchHTML() {
           placeholder="${byName ? '장소·주소 검색 초성도 돼요 (예: ㄱㄴㅇ)' : '도로명 주소 (예: 세종대로 110)'}" value="${esc(s.query)}">
         <button type="submit" class="btn primary small">검색</button>
       </form>
-      ${s.which === 'from' ? '<button type="button" class="mine" data-act="mine">◎ 현재 위치에서 출발</button>' : ''}
+      ${s.which === 'from' ? `<button type="button" class="mine" data-act="mine"><span class="mine-ic">${SVG_LOCATE}</span>현재 위치에서 출발</button>` : ''}
       <div id="search-out">${searchOutHTML()}</div>
     </main>`;
 }
@@ -4918,6 +4939,11 @@ function ecoArtHTML(kind, play) {
   return '';
 }
 function routeCardHTML(r, selected, baseEm) {
+  const facts = [
+    r.legs.some((l) => l.mode === 'bus' || l.mode === 'subway') && (r.transfers ? `환승 ${r.transfers}번` : '환승 없음'),
+    r.walkM > 0 && `걷기 ${formatM(r.walkM)}`,
+    r.fare > 0 && `${r.fare.toLocaleString()}원`,
+  ].filter(Boolean);
   const open = state.openDetail === r.id;
   const kind = saveSense(r.saving).kind;
   const art = selected && kind !== 'none';
@@ -4932,8 +4958,9 @@ function routeCardHTML(r, selected, baseEm) {
     </div>
     <div class="rc-main">
       <span class="rc-min num">${formatMin(r.minutes)}</span>
-      <span class="rc-sub">${arriveText(r.minutes)}${r.fare > 0 ? ` · ${r.fare.toLocaleString()}원` : ''}</span>
+      <span class="rc-sub">${arriveText(r.minutes)}</span>
     </div>
+    <ul class="rc-facts num">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>
     ${ecoHTML(r, play)}
     ${timeBarHTML(r)}
     ${selected ? `${legsHTML(r)}
@@ -4997,8 +5024,81 @@ function legendHTML(options) {
   const items = LEGEND.filter((l) => (used.size ? used.has(l.mode) : ['walk', 'bus', 'subway'].includes(l.mode)));
   return `<ul class="legend" aria-label="색깔 뜻">${items.map((l) => `<li${l.title ? ` title="${l.title}"` : ''}><i class="sw sw-${l.sw}" aria-hidden="true"></i>${l.label}</li>`).join('')}</ul>`;
 }
+// ── 말로 길 찾기 화면: 입력칸 · 알아들은 조건 · 추천 이유 ──
+const WISH_PRI = { carbon: '탄소 적게', time: '빠르게', cost: '싸게', walk: '덜 걷게', transfer: '환승 적게' };
+const WISH_MODE = { bus: '버스', subway: '지하철', bicycle: '자전거', walk: '도보', car: '자동차' };
+const WISH_EX = ['환승 없이 갈래', '10분 늦어도 탄소 적게', '다리가 아파', '눈이 펑펑 와', '제일 싸게'];
+function wishChips(c) {
+  const walk = window.PureunWish.walkLimit(c);
+  return [
+    c.max_time_minutes !== null && `${formatMin(c.max_time_minutes)} 안에`,
+    c.max_delay_minutes !== null && `${formatMin(c.max_delay_minutes)}까지 늦어도 괜찮아요`,
+    c.max_cost_won !== null && `${c.max_cost_won.toLocaleString()}원까지`,
+    walk !== null && `걷기 ${formatM(walk)}까지`,
+    c.max_transfers !== null && (c.max_transfers ? `환승 ${c.max_transfers}번까지` : '환승 없이'),
+    ...c.excluded_modes.map((m) => `${WISH_MODE[m]} 빼고`),
+    ...c.preferred_modes.map((m) => `${WISH_MODE[m]} 먼저`),
+    WISH_PRI[c.priority],
+  ].filter(Boolean);
+}
+function wishHTML() {
+  const w = state.wish;
+  const notes = !w ? [] : [
+    !w.on && !w.conditions.needs_clarification && '아직 모르는 말이에요. ‘환승 없이’, ‘덜 걷게’, ‘30분 안에’처럼 적어 주세요.',
+    w.conditions.needs_clarification && '지금부터 몇 분 안에 가야 하는지 적어 주세요. 예: ‘40분 안에’',
+    w.on && !w.confident && w.unexplained.length && `${w.unexplained.map((x) => `‘${esc(x)}’`).join(', ')} 부분은 알아듣지 못해 빼고 찾았어요.`,
+  ].filter(Boolean);
+  return `<form class="wish-bar" id="wish-form">
+      <span class="wish-ic" aria-hidden="true">${ICON.spark}</span>
+      <input id="wish-input" type="text" enterkeyhint="search" autocomplete="off" maxlength="100" aria-label="원하는 길을 말로 적기"
+        placeholder="어떤 길이 좋으세요?" value="${esc(w ? w.text : '')}">
+      ${w ? '<button type="button" class="wish-x" data-act="wish-clear" aria-label="조건 지우기">✕</button>' : ''}
+      <button type="submit" class="wish-go" aria-label="이 조건으로 길 찾기">${ICON.arrow}</button>
+    </form>
+    ${w && w.on
+    ? `<ul class="wish-row got" aria-label="알아들은 조건">${wishChips(w.conditions).map((x) => `<li>${x}</li>`).join('')}</ul>`
+    : `<div class="wish-row" role="group" aria-label="이렇게 적어 보세요">${WISH_EX.map((x) => `<button type="button" data-act="wish-ex">${x}</button>`).join('')}</div>`}
+    <div role="status">${notes.map((n) => `<p class="wish-note">${n}</p>`).join('')}</div>`;
+}
+function setWish(text) {
+  const t = String(text || '').trim();
+  const p = t ? window.PureunWish.parse(t) : null;
+  // wish.js 의 규칙은 '다쳤다'만 자전거를 빼요. 다리가 아픈 사람에게 자전거를 권하지 않게 여기서 한 번 더 봐요
+  const c = p && p.conditions;
+  if (c && /(?:다리|무릎|발목?|허리)[가이도]?\s?(?:\S+\s)?아[파프픈팠]/.test(t) && ![...c.excluded_modes, ...c.preferred_modes].includes('bicycle')) c.excluded_modes.push('bicycle');
+  state.wish = p && { text: t, ...p, on: wishChips(p.conditions).length > 0 };
+  state.chosenId = null; state.openDetail = null; state.ecoPlayed = null;
+  const el = document.getElementById('wish');
+  if (el) el.innerHTML = wishHTML();
+  refreshResult();
+  if (el && p) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
+// 조건 때문에 빠진 길: 무엇에 걸렸는지
+function wishWhy(r, check) {
+  const say = { minutes: `${formatMin(r.minutes)} 걸려요`, walk_m: `${formatM(r.walkM)} 걸어요`, transfers: `환승 ${r.transfers}번`, fare_won: `요금 ${(r.fare || 0).toLocaleString()}원` };
+  return check.why.map((k) => (check.status === 'unknown' ? '요금을 알 수 없어요' : say[k] || `${eul(WISH_MODE[k])} 이용해요`)).join(' · ');
+}
+function wishSheetHTML({ ranked, options, chosen, wish }) {
+  const c = state.wish.conditions;
+  const all = options.length + wish.worse;
+  return `<div class="wish-sum">
+      <h2>${options.length ? '이 길이 가장 잘 맞아요' : '조건에 딱 맞는 길이 없어요'}</h2>
+      <p>${!options.length ? '조건을 하나 빼거나 숫자를 늘려 보세요.'
+    : `조건에 맞는 길 ${all}개를 ${WISH_PRI[c.priority] ? `‘${WISH_PRI[c.priority]}’에 가장 큰 점수를 두고` : '탄소 · 시간 · 요금으로'} 비교했어요.`}${wish.lack.length ? ` ${wish.lack.map((m) => WISH_MODE[m]).join(' · ')} 길은 이 구간에서 찾지 못했어요.` : ''}</p>
+    </div>
+    ${options.length ? legendHTML(options) : ''}
+    <div class="rlist">${options.map((r) => routeCardHTML(r, r.id === chosen.id, ranked.baseline.emission)).join('')}</div>
+    ${wish.left.length || wish.worse ? `<details class="wish-why" ${options.length ? '' : 'open'}>
+      <summary>보여 드리지 않은 길 ${wish.left.length + wish.worse}개</summary>
+      <ul>${wish.left.map((r) => `<li><b>${esc(r.name)}</b><span>${wishWhy(r, wish.checks[r.id])}</span></li>`).join('')}
+      ${wish.worse ? `<li><b>그 밖에 ${wish.worse}개</b><span>시간 · 탄소 · 요금 · 걷기 · 환승이 모두 같거나 더 나은 길이 있어요</span></li>` : ''}</ul>
+    </details>` : ''}
+    ${kgGuideHTML()}
+    <p class="source">적어 주신 말에서 조건을 찾아 정해진 규칙으로 계산해요. 생성형 AI는 쓰지 않아요. 배출계수: ${FACTOR_SOURCE}. 도보·자전거와 "추정" 표시 구간은 직선거리로 계산했어요.</p>`;
+}
 function resultSheetHTML() {
-  const { ranked, options, chosen } = currentPlan();
+  const { ranked, options, chosen, wish } = currentPlan();
+  if (wish && !state.loading) return `${state.notes.map((n) => `<p class="notice warn small">${esc(n)}</p>`).join('')}${wishSheetHTML({ ranked, options, chosen, wish })}`;
   const { prefs, level } = state;
   const counts = ranked ? Object.fromEntries(TIERS.map((t) => [t.id, ranked.byTier[t.id].length])) : {};
   const tier = TIERS.find((t) => t.id === level);
@@ -5058,6 +5158,7 @@ function resultHTML() {
     <main class="content flush">
       ${state.ready ? `<div class="map-wrap"><div class="map route" id="map-result"></div>
         <button type="button" class="map-fab" data-act="fit">⤢ 전체경로 보기</button></div>` : ''}
+      ${window.PureunWish && !state.campTrip ? `<section class="wish" id="wish" aria-label="말로 길 찾기">${wishHTML()}</section>` : ''}
       <div class="rsheet" id="result-sheet">${resultSheetHTML()}</div>
     </main>`;
 }
@@ -5458,6 +5559,7 @@ const CAMP_TRIP_SCREENS = ['home', 'search', 'result', 'nav', 'titles'];
 function go(screen, dir) {
   if (state.screen === 'nav' && screen !== 'nav') stopTracking();
   if (state.campTrip && !CAMP_TRIP_SCREENS.includes(screen)) state.campTrip = null; // 길찾기 밖으로 나가면 캠페인 모드 끝
+  if (screen === 'main') state.wish = null; // 어제 적은 '눈이 와'가 다음 길찾기에 남지 않게
   state.navDir = dir === undefined ? (screen === state.screen ? null : 'fwd') : dir;
   state.prevScreen = state.screen;
   state.screen = screen;
@@ -6142,6 +6244,8 @@ const actions = {
   'eco-peek': () => openEcoPeek(),
   'peek-close': () => closeEcoPeek(),
   'peek-go': () => { closeEcoPeek(true); go('result'); },
+  'wish-ex': (el) => setWish(el.textContent),
+  'wish-clear': () => setWish(''),
   tab: (el) => {
     if (tourStage() === '3-1') { // 튜토리얼 3-1 → 3-2 (경로가 있는 강도를 골라야 넘어가요)
       const { ranked } = currentPlan();
@@ -6232,6 +6336,7 @@ appEl.addEventListener('toggle', (e) => {
 
 appEl.addEventListener('submit', (e) => {
   if (e.target.id === 'search-form') { e.preventDefault(); runSearch(); }
+  if (e.target.id === 'wish-form') { e.preventDefault(); const i = document.getElementById('wish-input'); i.blur(); setWish(i.value); return; }
   if (e.target.id === 'camp-form') {
     e.preventDefault();
     if (tourStage() === 'c2-4') {
